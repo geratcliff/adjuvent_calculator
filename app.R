@@ -47,6 +47,9 @@ ui <- page_sidebar(
   theme = bs_theme(version = 5),
   sidebar = sidebar(
     width = 370,
+    "Compare a new Adjuvent Drug for Renal-Cell Carcinoma to previously released studies.",
+    strong("Update the inputs below to match the drug information."),
+    "Then analyze the automatically updating ICER and Cost-Effectiveness.",
     textInput("name", "Adjuvant drug name", d0$name),
 
     tags$style(HTML("
@@ -60,10 +63,8 @@ ui <- page_sidebar(
     ")),
     section(
       "Work off another adjuvant treatment",
-      layout_columns(
-        actionButton("load_pembro", "Load Pembro", class = "btn-sm btn-outline-secondary"),
-        actionButton("load_bel", "Load Pembro + bel", class = "btn-sm btn-outline-secondary")
-      ),
+        actionButton("load_pembro", "Load Pembro", class = "btn-sm btn-outline-secondary", style = "margin-bottom: 12px;"),
+        actionButton("load_bel", "Load Pembro + Belzutifan", class = "btn-sm btn-outline-secondary"),
       p(class = "small text-danger mt-2 mb-2", tags$b("Warning:"), " this will reset all input boxes.")
     ),
     section(
@@ -94,9 +95,7 @@ ui <- page_sidebar(
       tags$b("Chronic toxicity from treatment", class = "small"),
       layout_columns(num("c_cTox", "Cost per cycle ($)", d0$c_cTox, step = 10),
                      num("p_cTox", "Probability", d0$p_cTox, max = 1))
-    ),
-
-    num("wtp", "Willingness to pay ($/QALY)", 100000, step = 10000)
+    )
   ),
 
   tags$style(HTML("
@@ -109,17 +108,59 @@ ui <- page_sidebar(
                 border-radius: 50%; font-size: .8em; line-height: 1em; vertical-align: .15em; margin-right: .2em; }
   ")),
   card(
+    card_header("Model Properties", style = "background: #f8f9fa;"
+     ,actionLink(
+      inputId = "info_modprop",
+      label = NULL,
+      icon = icon("info-circle"),
+      style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
+    )),
+  layout_columns(
+    col_widths = c(9, 3),
+
+  card(
     card_body(class = "py-3",
               sliderInput("horizon", "Time horizon (years)", min = 1, max = base$params$horizon,
                           value = base$params$horizon, step = 1, width = "100%"))
-  ),
+    ),
+
   card(
-    card_header("Cost-effectiveness results", style = "background:#4CA466; color:white;"),
+    card_body(class = "py-3",
+              num("wtp", "Willingness to pay ($/QALY)", 100000, step = 10000))))),
+  card(
+    card_header("Model Structure", style = "background: #f8f9fa;"),
+    card_body(
+      tags$img(
+        src = "ModelStructure.png",
+        alt = "Model Structure",
+        class = "img-fluid d-block mx-auto",
+        style = "max-width: 800px; height: auto;" # Adjust max-width or remove for full card width
+      )
+    )
+  ),
+
+  card(
+    card_header("Cost-effectiveness results", style = "background: #f8f9fa;",actionLink(
+      inputId = "info_cea",
+      label = NULL,
+      icon = icon("info-circle"),
+      style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
+    )),
     layout_columns(col_widths = c(6, 6), class = "mb-3", uiOutput("icer_box"), uiOutput("decision_box")),
     tableOutput("icer_tab")
   ),
-  card(card_header("Recurrence-risk threshold"), plotOutput("thr_plot", height = 560)),
-  card(card_header("Value-based price (at current WTP)"),
+  card(card_header("Recurrence-risk threshold", style = "background: #f8f9fa;"     ,actionLink(
+    inputId = "info_modprop",
+    label = NULL,
+    icon = icon("info-circle"),
+    style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
+  )), plotOutput("thr_plot", height = 560)),
+  card(card_header("Value-based price (at current WTP)", style = "background: #f8f9fa;"      ,actionLink(
+    inputId = "info_modprop",
+    label = NULL,
+    icon = icon("info-circle"),
+    style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
+  )),
        layout_columns(col_widths = c(6, 6), tableOutput("price_tab"), uiOutput("price_note"))),
   p(class = "small text-muted", textOutput("base_txt", inline = TRUE))
 )
@@ -194,11 +235,20 @@ server <- function(input, output, session){
 
   output$icer_box <- renderUI({
     st <- status(); row <- st$row
-    if (st$dominant)              box("res-icer", "ICER", "Dominant", "Lower cost and more QALYs than every comparator")
-    else if (row$Status == "D")   box("res-icer", "ICER", "Dominated", paste("by", lab(st$beaten_by)))
-    else if (row$Status == "ED")  box("res-icer", "ICER", "Extendedly dominated")
-    else if (is.na(row$ICER))     box("res-icer", "ICER", "Lowest cost", "Reference strategy on the frontier")
-    else                          box("res-icer", "ICER", paste0(dollar(row$ICER), " / QALY"), paste("vs", lab(st$prev)))
+    icer_title <- tagList(
+      "ICER ",
+      actionLink(
+        inputId = "info_icer",
+        label = NULL,
+        icon = icon("info-circle"),
+        style = "color: inherit; margin-left: 4px; text-decoration: none;"
+      )
+    )
+    if (st$dominant)              box("res-icer", icer_title, "Dominant", "Lower cost and more QALYs than every comparator")
+    else if (row$Status == "D")   box("res-icer", icer_title, "Dominated", paste("by", lab(st$beaten_by)))
+    else if (row$Status == "ED")  box("res-icer", icer_title, "Extendedly dominated")
+    else if (is.na(row$ICER))     box("res-icer", icer_title, "Lowest cost", "Reference strategy on the frontier")
+    else                          box("res-icer", icer_title, paste0(dollar(row$ICER), " / QALY"), paste("vs", lab(st$prev)))
   })
 
   output$decision_box <- renderUI({
@@ -206,9 +256,18 @@ server <- function(input, output, session){
     tick  <- "<span class='res-icon' style='color:#2e7d32'>&#10003;</span>"
     cross <- "<span class='res-icon' style='color:#b23b3b'>&#10007;</span>"
     at <- sprintf("at %s / QALY", dollar(r$wtp))
-    if (st$dominant)            box("res-good", "Decision", paste0(tick, r$name, " dominates all comparators"), at)
-    else if (st$best == r$name) box("res-good", "Decision", paste0(tick, r$name, " is cost-effective"), at)
-    else                        box("res-bad",  "Decision", paste0(cross, lab(st$best), " is preferred"), at)
+    decision_title <- tagList(
+      "Decision ",
+      actionLink(
+        inputId = "info_decision",
+        label = NULL,
+        icon = icon("info-circle"),
+        style = "color: inherit; margin-left: 4px; text-decoration: none;"
+      )
+    )
+    if (st$dominant)            box("res-good", decision_title, paste0(tick, r$name, " dominates all comparators"), at)
+    else if (st$best == r$name) box("res-good", decision_title, paste0(tick, r$name, " is cost-effective"), at)
+    else                        box("res-bad",  decision_title, paste0(cross, lab(st$best), " is preferred"), at)
   })
 
   # Cost-effectiveness table
@@ -310,6 +369,66 @@ server <- function(input, output, session){
     sprintf("Base case: DFS anchor %s, OS anchor %s, background SMR %.3f. Exported %s from %s.",
             i$dfs_anchor, i$os_anchor, i$smr_bg, i$exported, i$results_folder)
   })
+
+  #Info Buttons
+  observeEvent(input$info_cea, {
+    showModal(
+      modalDialog(
+        title = "Cost-Effectiveness Analysis",
+        # You can put text, HTML tags, equations, or tables inside here
+        p("A method for determining how strategies compare to each other based on", strong("BOTH"), "health and cost."),
+        easyClose = TRUE, # Allows clicking outside the box to close it
+        footer = modalButton("Close"),
+        size = "m" # Options: "s", "m", "l", "xl"
+      )
+    )
+  })
+
+  observeEvent(input$info_modprop, {
+    showModal(
+      modalDialog(
+        title = "Model Properties",
+        # You can put text, HTML tags, equations, or tables inside here
+        tags$ul(
+          tags$li(strong("Time Horizon:"), " Length of the model. All participants enter the model at 60 yo. (i.e. A 10-year model ends when the participants are 70 yo)"),
+          br(),
+          tags$li(strong("Willingness-to-pay:"), " Represents the maximum amount ($) society is willing to pay for one additional Quality Adjusted Life Year (QALY). In the United States, thresholds commonly range from $50,000 to $150,000 per QALY, with $100,000/QALY being a frequently cited benchmark.")
+        ),
+        easyClose = TRUE, # Allows clicking outside the box to close it
+        footer = modalButton("Close"),
+        size = "m" # Options: "s", "m", "l", "xl"
+      )
+    )
+  })
+
+  observeEvent(input$info_icer, {
+    showModal(
+      modalDialog(
+        title = "Incremental Cost-Effectiveness Ratio (ICER)",
+        p("The ICER measures the additional cost per additional QALY gained compared to the next least expensive non-dominated strategy on the efficiency frontier."),
+        tags$ul(
+          tags$li(strong("Dominant:"), " Lower cost and higher QALYs than all comparators."),
+          tags$li(strong("Dominated (D):"), " Higher cost and fewer QALYs than another strategy."),
+          tags$li(strong("Extendedly Dominated (ED):"), " A linear combination of two other strategies yields better health outcomes at a lower cost.")
+        ),
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      )
+    )
+  })
+
+  observeEvent(input$info_decision, {
+    showModal(
+      modalDialog(
+        title = "Cost-Effectiveness Decision Rule",
+        p("Determines the optimal strategy at your selected Willingness-to-Pay (WTP) threshold by maximizing Net Monetary Benefit (NMB = WTP × QALYs − Cost)."),
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      )
+    )
+  })
+
+
 }
 
 shinyApp(ui, server)
