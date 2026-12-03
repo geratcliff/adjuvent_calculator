@@ -49,7 +49,7 @@ default_inputs <- function(base, from = c("pembro", "belzutifan")){
   ls <- identical(base$info$dfs_anchor, "litespark")
   hr_pem <- if (from == "pembro") 1 else p$hr_litespark          # vs pembro
   c(list(
-    name              = "New Adjuvent Drug",
+    name              = "New adjuvant drug",
     hr_ref            = if (ls) "nothing" else "pembro",
     hr                = if (ls) hr_pem * p$hr_keynote else hr_pem,
     vdd_ref           = from,

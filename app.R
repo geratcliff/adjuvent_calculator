@@ -2,9 +2,10 @@
 # RCC adjuvant strategy calculator (Shiny)
 # Compares one user-defined adjuvant strategy against Pembro, Pembro + belzutifan and Nothing,
 # using the calibrated base case exported by calculator_export.R.
-# Run from the project folder:  shiny::runApp("calculator")
-# Folder needs: app.R, calc_functions.R, calc_base.rds, biomarker.cpp, run_functions.R
-# (the last three are written/copied by calculator_export.R)
+# Run from the project folder:  shiny::runApp()
+# Needs, next to app.R: calc_functions.R, www/ModelStructure.png, and calculator/ with calc_base.rds,
+# biomarker.cpp and run_functions.R (all three written/copied by calculator_export.R, so the engine
+# always matches the base case it was exported with)
 #----------------------------------------------------------------------------------------------------------------
 library(shiny)
 library(bslib)
@@ -13,8 +14,8 @@ library(dplyr)
 library(dampack)
 library(Rcpp)
 
-Rcpp::sourceCpp("biomarker.cpp")        # first launch compiles (~30 s)
-source("Runallfiles/run_functions.R")              # create_vectors()
+Rcpp::sourceCpp("calculator/biomarker.cpp")   # first launch compiles (~30 s)
+source("calculator/run_functions.R")          # create_vectors()
 source("calc_functions.R")
 
 base <- load_calc_base("calculator/calc_base.rds")
@@ -47,9 +48,9 @@ ui <- page_sidebar(
   theme = bs_theme(version = 5),
   sidebar = sidebar(
     width = 370,
-    "Compare a new Adjuvent Drug for Renal-Cell Carcinoma to previously released studies.",
+    "Compare a new adjuvant drug for renal cell carcinoma to previously published trials.",
     strong("Update the inputs below to match the drug information."),
-    "Then analyze the automatically updating ICER and Cost-Effectiveness.",
+    "The ICER and cost-effectiveness results update automatically.",
     textInput("name", "Adjuvant drug name", d0$name),
 
     tags$style(HTML("
@@ -63,8 +64,8 @@ ui <- page_sidebar(
     ")),
     section(
       "Work off another adjuvant treatment",
-        actionButton("load_pembro", "Load Pembro", class = "btn-sm btn-outline-secondary", style = "margin-bottom: 12px;"),
-        actionButton("load_bel", "Load Pembro + Belzutifan", class = "btn-sm btn-outline-secondary"),
+      actionButton("load_pembro", "Load Pembro", class = "btn-sm btn-outline-secondary", style = "margin-bottom: 12px;"),
+      actionButton("load_bel", "Load Pembro + Belzutifan", class = "btn-sm btn-outline-secondary"),
       p(class = "small text-danger mt-2 mb-2", tags$b("Warning:"), " this will reset all input boxes.")
     ),
     section(
@@ -109,24 +110,24 @@ ui <- page_sidebar(
   ")),
   card(
     card_header("Model Properties", style = "background: #f8f9fa;"
-     ,actionLink(
-      inputId = "info_modprop",
-      label = NULL,
-      icon = icon("info-circle"),
-      style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
-    )),
-  layout_columns(
-    col_widths = c(9, 3),
+                ,actionLink(
+                  inputId = "info_modprop",
+                  label = NULL,
+                  icon = icon("info-circle"),
+                  style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
+                )),
+    layout_columns(
+      col_widths = c(9, 3),
 
-  card(
-    card_body(class = "py-3",
-              sliderInput("horizon", "Time horizon (years)", min = 1, max = base$params$horizon,
-                          value = base$params$horizon, step = 1, width = "100%"))
-    ),
+      card(
+        card_body(class = "py-3",
+                  sliderInput("horizon", "Time horizon (years)", min = 1, max = base$params$horizon,
+                              value = base$params$horizon, step = 1, width = "100%"))
+      ),
 
-  card(
-    card_body(class = "py-3",
-              num("wtp", "Willingness to pay ($/QALY)", 100000, step = 10000))))),
+      card(
+        card_body(class = "py-3",
+                  num("wtp", "Willingness to pay ($/QALY)", 100000, step = 10000))))),
   card(
     card_header("Model Structure", style = "background: #f8f9fa;"),
     card_body(
@@ -150,18 +151,18 @@ ui <- page_sidebar(
     tableOutput("icer_tab")
   ),
   card(card_header("Recurrence-risk threshold", style = "background: #f8f9fa;"     ,actionLink(
-    inputId = "info_modprop",
+    inputId = "info_thr",
     label = NULL,
     icon = icon("info-circle"),
     style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
   )), plotOutput("thr_plot", height = 560)),
   card(card_header("Value-based price (at current WTP)", style = "background: #f8f9fa;"      ,actionLink(
-    inputId = "info_modprop",
+    inputId = "info_price",
     label = NULL,
     icon = icon("info-circle"),
     style = "font-size: 18px; margin-left: 6px; color: #0d6efd;"
   )),
-       layout_columns(col_widths = c(6, 6), tableOutput("price_tab"), uiOutput("price_note"))),
+  layout_columns(col_widths = c(6, 6), tableOutput("price_tab"), uiOutput("price_note"))),
   p(class = "small text-muted", textOutput("base_txt", inline = TRUE))
 )
 
@@ -428,6 +429,39 @@ server <- function(input, output, session){
     )
   })
 
+  observeEvent(input$info_thr, {
+    showModal(
+      modalDialog(
+        title = "Recurrence-risk threshold",
+        p("Shows how the net benefit of each treatment versus placebo changes with a patient's baseline risk of recurrence."),
+        tags$ul(
+          tags$li(strong("x-axis:"), " 5-year recurrence risk without adjuvant therapy. Every arm's recurrence hazard is scaled up or down; each drug's relative effect stays the same."),
+          tags$li(strong("Lines:"), " net benefit per patient versus placebo at the current willingness to pay. Above zero, the treatment is worth its cost."),
+          tags$li(strong("Labelled points:"), " the risk at which each treatment starts to be worth its cost."),
+          tags$li(strong("Top strip:"), " the best choice at each level of risk."),
+          tags$li(strong("Dotted line:"), " risk in the trial population.")
+        ),
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      )
+    )
+  })
+
+  observeEvent(input$info_price, {
+    showModal(
+      modalDialog(
+        title = "Value-based price",
+        p("The highest drug cost per 3-month cycle at which the new drug still matches each comparator's net monetary benefit at the current willingness to pay. Below that price, the new drug is the better value."),
+        tags$ul(
+          tags$li(strong("None (loses even if free):"), " the new drug gains too few QALYs to beat that comparator at any price."),
+          tags$li(strong("Best comparator:"), " the price needed to be the cost-effective choice overall.")
+        ),
+        p("The note beside the table gives the hazard ratio at which the new drug ties the best comparator at the price you entered."),
+        easyClose = TRUE,
+        footer = modalButton("Close")
+      )
+    )
+  })
 
 }
 
