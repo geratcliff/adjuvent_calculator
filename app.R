@@ -25,7 +25,8 @@ self_test(base)
 # Graphics (same colours as Runall.R) --------------------------------------------------------------------------
 strat_labels <- c(Nothing = "Placebo (no adjuvant)", Pembro = "Pembrolizumab", Belzutifan = "Pembrolizumab + belzutifan")
 ref_colors   <- setNames(c("#4A7EBB", "#E69F00", "#780606"), strat_labels)
-patient_color <- "#009E73"
+patient_color <- "#025D42"
+ui_accent     <- "#025D42"   # interface accent: kept apart from the strategy colours above
 
 lab <- function(x) ifelse(x %in% names(strat_labels), strat_labels[x], x)
 
@@ -35,15 +36,15 @@ pct  <- function(x, digits = 0) paste0(formatC(100 * x, format = "f", digits = d
 fnum <- function(x, digits = 3) formatC(x, format = "f", digits = digits, big.mark = ",")
 days_txt <- function(d) paste(formatC(round(d), format = "d", big.mark = ","), if (round(abs(d)) == 1) "day" else "days")
 
-info_link <- function(id, style = "font-size: 18px; margin-left: 6px; color: #0d6efd;")
+info_link <- function(id, style = paste0("font-size: 18px; margin-left: 6px; color: ", ui_accent, ";"))
   actionLink(inputId = id, label = NULL, icon = icon("info-circle"), style = style)
 
 header <- function(title, info = NULL)
   card_header(style = "background: #f8f9fa;", title, if (!is.null(info)) info_link(info))
-
+"#e2f0d9"
 # UI ----------------------------------------------------------------------------------------------------------
 ui <- page_fluid(
-  theme = bs_theme(version = 5),
+  theme = bs_theme(version = 5, primary = ui_accent),   # radio buttons, sliders, links, buttons
   title = "RCC adjuvant treatment calculator",
   tags$style(HTML("
     .page-wrap { max-width: 1200px; margin: 0 auto; padding: 16px 0 32px; }
@@ -51,13 +52,21 @@ ui <- page_fluid(
     .res-box .res-label { font-size: 1.05rem; color: #444; margin-bottom: 6px; }
     .res-box .res-value { font-size: 1.7rem; line-height: 1.25; }
     .res-box .res-sub   { font-size: .9rem; color: #555; margin-top: 6px; }
-    .res-icer { background: #dbeaf5; } .res-good { background: #e2f0d9; } .res-bad { background: #f6dede; }
+    .res-icer { background: #E7F4EE; } .res-good { background: #E7F4EE; } .res-bad { background: #f6dede; }
     .res-neutral { background: #f1f1f1; }
     .res-icon { display: inline-block; width: 1.15em; height: 1.15em; border: 2px solid currentColor;
                 border-radius: 50%; font-size: .8em; line-height: 1em; vertical-align: .15em; margin-right: .2em; }
     .risk-box { background: #e8f4ef; border-radius: 6px; padding: 16px; height: 100%; }
     .risk-box .big { font-size: 2rem; line-height: 1.1; color: #00684a; }
     .slider-note { font-size: .85rem; color: #555; margin-top: -8px; }
+    /* What-if table: base columns grey, adjusted columns highlighted (column numbers differ by result type) */
+    .adj-icer td:nth-child(2), .adj-icer td:nth-child(4), .adj-icer td:nth-child(6),
+    .adj-icer th:nth-child(2), .adj-icer th:nth-child(4), .adj-icer th:nth-child(6),
+    .adj-qaly td:nth-child(2), .adj-qaly th:nth-child(2) { color: #8a8a8a; }
+    .adj-icer td:nth-child(3), .adj-icer td:nth-child(5), .adj-icer td:nth-child(7),
+    .adj-qaly td:nth-child(3), .adj-qaly td:nth-child(4) { background-color: #E7F4EE !important; font-weight: 600; }
+    .adj-icer th:nth-child(3), .adj-icer th:nth-child(5), .adj-icer th:nth-child(7),
+    .adj-qaly th:nth-child(3), .adj-qaly th:nth-child(4) { background-color: #ABD8C3 !important; }
     details.calc-section { border: 1px solid #dee2e6; border-radius: 6px; margin-top: 8px; }
     details.calc-section > summary { cursor: pointer; font-weight: 600; padding: 8px 12px; background: #f8f9fa; }
   ")),
@@ -89,8 +98,9 @@ ui <- page_fluid(
             do.call(layout_column_wrap, c(list(width = 1/3), lapply(names(leibovich_items), function(k){
               it <- leibovich_items[[k]]
               nm <- paste0(names(it$choices), " (", ifelse(it$choices > 0, "+", ""), it$choices, ")")
-              selectInput(paste0("lv_", k), it$label, choices = setNames(as.character(it$choices), nm),
-                          selected = as.character(leibovich_defaults[[k]]))
+              selectizeInput(paste0("lv_", k), it$label, choices = setNames(as.character(it$choices), nm),
+                             selected = as.character(leibovich_defaults[[k]]),
+                             options = list(dropdownParent = "body"))
             }))),
             uiOutput("risk_box")
           )
@@ -149,7 +159,7 @@ ui <- page_fluid(
             div(sliderInput("adj_ctox", "Chronic toxicity risk (% of base)", 0, 200, 100, step = 5, post = "%"),
                 div(class = "slider-note", uiOutput("adj_ctox_txt")))
           ),
-          layout_columns(col_widths = c(8, 4), class = "mt-3", tableOutput("adj_tab"), uiOutput("adj_decision"))
+          layout_columns(col_widths = c(8, 4), class = "mt-3", uiOutput("adj_tab_wrap"), uiOutput("adj_decision"))
         )
       ),
 
@@ -212,7 +222,11 @@ server <- function(input, output, session){
   box <- function(cls, label, value, sub = NULL)
     div(class = paste("res-box", cls), div(class = "res-label", label),
         div(class = "res-value", HTML(value)), if (!is.null(sub)) div(class = "res-sub", sub))
+  # Box colour follows the choice: red if placebo (no adjuvant) is best, green if a treatment is
   tick  <- "<span class='res-icon' style='color:#2e7d32'>&#10003;</span>"
+  cross <- "<span class='res-icon' style='color:#b23b3b'>&#10007;</span>"
+  choice_class <- function(best) if (best == "Nothing") "res-bad" else "res-good"
+  choice_mark  <- function(best) if (best == "Nothing") cross else tick
   title_with_info <- function(txt, id) tagList(txt, " ", info_link(id, "color: inherit; margin-left: 4px; text-decoration: none;"))
 
   output$left_box <- renderUI({
@@ -236,10 +250,11 @@ server <- function(input, output, session){
     t <- title_with_info("Decision", "info_decision")
     if (is_icer()){
       d <- cea_decision(r)
-      box("res-good", t, paste0(tick, lab(d$best), " is cost-effective"), sprintf("at %s / QALY", dollar(r$wtp)))
+      box(choice_class(d$best), t, paste0(choice_mark(d$best), lab(d$best), " is cost-effective"),
+          sprintf("at %s / QALY", dollar(r$wtp)))
     } else {
       d <- qaly_decision(r)
-      box("res-good", t, paste0(tick, lab(d$best), ": ", days_txt(d$days), " more of full health"),
+      box(choice_class(d$best), t, paste0(choice_mark(d$best), lab(d$best), ": ", days_txt(d$days), " more of full health"),
           sprintf("than %s, the next highest", lab(d$second)))
     }
   })
@@ -379,6 +394,8 @@ server <- function(input, output, session){
   output$adj_ctox_txt <- renderUI(HTML(sprintf("Chronic toxicity: %s%s<b>%s</b>",
                                                pct(s_base()$p_cTox), arrow, pct(s_adj()$p_cTox))))
 
+  output$adj_tab_wrap <- renderUI(div(class = if (is_icer()) "adj-icer" else "adj-qaly", tableOutput("adj_tab")))
+
   output$adj_tab <- renderTable({
     b <- res()$summary; a <- res_adj()$summary
     a <- a[match(b$Strategy, a$Strategy), ]
@@ -397,7 +414,7 @@ server <- function(input, output, session){
                  `QALYs (adjusted)`           = fnum(a$QALY),
                  `Change (days of full health)` = formatC(round((a$QALY - b$QALY) * 365.25), format = "d", big.mark = ",", flag = "+"),
                  check.names = FALSE)
-  }, striped = TRUE, spacing = "s", width = "100%")
+  }, striped = FALSE, bordered = TRUE, spacing = "s", width = "100%")
 
   output$adj_decision <- renderUI({
     b <- res(); a <- res_adj()
@@ -411,9 +428,10 @@ server <- function(input, output, session){
       sub <- sprintf("%s more of full health than %s", days_txt(qa$days), lab(qa$second))
       word <- "highest QALY"
     }
-    if (db == da) box("res-neutral", "With these changes", paste("Unchanged:", lab(da), "is", word), sub)
-    else          box("res-bad", "With these changes",
-                      paste0("Changes: ", lab(da), " is now ", word, "<br><span style='font-size:.6em'>(was ", lab(db), ")</span>"), sub)
+    if (db == da) box(choice_class(da), "With these changes", paste0(choice_mark(da), "Unchanged: ", lab(da), " is ", word), sub)
+    else          box(choice_class(da), "With these changes",
+                      paste0(choice_mark(da), "Changes: ", lab(da), " is now ", word,
+                             "<br><span style='font-size:.6em'>(was ", lab(db), ")</span>"), sub)
   })
 
   output$base_txt <- renderText({
@@ -427,7 +445,7 @@ server <- function(input, output, session){
 
   observeEvent(input$info_type, modal("Result type",
                                       tags$ul(
-                                        tags$li(strong("ICER / net monetary benefit:"), " weighs health gained against cost. The recommended option is the one with the highest net monetary benefit at the specified willingness-to-pay threshold (QALYs × willingness to pay − cost)."),
+                                        tags$li(strong("ICER / net monetary benefit:"), " weighs health gained against cost. The recommended option is the one with the highest net monetary benefit (QALYs × willingness to pay − cost)."),
                                         tags$li(strong("Highest QALY:"), " ignores cost. The recommended option is the one with the most quality-adjusted life years; the result shows how many more days in full health it gives than the next best option.")
                                       )))
 
