@@ -31,4 +31,4 @@ saveRDS(calc_base, file.path(output_dir, "calc_base.rds"))      # copy kept with
 file.copy(c("biomarker.cpp", "Runallfiles/run_functions.R"), calc_dir, overwrite = TRUE)
 
 cat("Calculator base case saved to", file.path(calc_dir, "calc_base.rds"),
-    "| run with shiny::runApp('calculator')\n")
+    "| run with shiny::runApp() from the project folder\n")

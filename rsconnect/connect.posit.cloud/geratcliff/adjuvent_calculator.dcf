@@ -1,0 +1,11 @@
+name: adjuvent_calculator
+title: adjuvent_calculator
+username: geratcliff
+account: geratcliff
+server: connect.posit.cloud
+hostUrl: https://api.connect.posit.cloud/v1
+appId: 01a2336a-e578-809a-13fd-9b8ec284d4b4
+appGuid:
+bundleId:
+url: https://connect.posit.cloud/geratcliff/content/01a2336a-e578-809a-13fd-9b8ec284d4b4
+version: 1
